@@ -1,0 +1,28 @@
+# Core scientific & CV stack
+numpy>=1.24.0
+scipy>=1.10.0
+Pillow>=10.0.0
+opencv-python>=4.8.0
+PyYAML>=6.0
+tqdm>=4.66.0
+matplotlib>=3.7.0
+
+# Evaluation & COCO metrics (Lead 1)
+pycocotools>=2.0.7
+torchmetrics>=1.3.0
+clean-fid>=0.1.35
+
+# Deep Learning & Pre-labeling (Lead 1)
+torch>=2.1.0
+torchvision>=0.16.0
+ultralytics>=8.2.0
+
+# Diffusion / ControlNet / CycleGAN-Turbo (Lead 2 - install on GPU machine)
+diffusers>=0.27.0
+transformers>=4.39.0
+accelerate>=0.28.0
+peft>=0.10.0
+
+# Testing & Code quality
+pytest>=8.0.0
+ruff>=0.4.0

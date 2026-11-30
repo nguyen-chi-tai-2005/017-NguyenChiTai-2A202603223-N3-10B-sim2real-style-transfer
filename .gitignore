@@ -1,0 +1,52 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Datasets & large generated imagery (keep .gitkeep & small split manifests)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/stylized/*
+!data/stylized/.gitkeep
+
+# Model weights & checkpoints
+weights/*
+!weights/.gitkeep
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+
+# Experiment outputs & logs
+outputs/prelabels/*
+!outputs/prelabels/.gitkeep
+outputs/metrics/*
+!outputs/metrics/.gitkeep
+outputs/visualizations/*
+!outputs/visualizations/.gitkeep
+outputs/cvat/*
+!outputs/cvat/.gitkeep
+runs/
+wandb/
+lightning_logs/
+
+# OS & IDE files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+.env
