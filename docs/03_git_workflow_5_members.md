@@ -8,7 +8,7 @@ Nhánh `main` luôn chứa code chạy ổn định và script chấm điểm ch
 | :--- | :--- | :--- |
 | **Lead 1** (Pre-label & Eval Lead) | `feat/lead1-eval-prelabel` | `src/evaluation/`, `src/prelabeling/`, `configs/experiment.yaml` |
 | **Lead 2** (Diffusion & ControlNet Lead) | `feat/lead2-diffusion-controlnet` | `src/style_transfer/diffusion_controlnet.py`, `src/style_transfer/instance_protect.py` |
-| **TV3** (Data Pipeline) | `feat/tv3-data-pipeline` | `src/data/`, `configs/taxonomy_11classes.yaml`, `data/splits/` |
+| **TV3** (Data Pipeline) | `feat/tv3-data-pipeline` | `src/data/`, `configs/taxonomy_bdd100k.yaml`, `data/splits/` |
 | **TV4** (FDA & CycleGAN/CUT) | `feat/tv4-fda-cyclegan` | `src/style_transfer/fda.py`, `src/style_transfer/cyclegan_runner.py` |
 | **TV5** (CVAT QA & Analytics) | `feat/tv5-qa-visualization` | `src/qa/`, `docs/` |
 

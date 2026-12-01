@@ -1,4 +1,4 @@
-"""SAM-IoU Hallucination & Label Preservation Gate (Novelty 2 — Lead 1).
+"""Geometric & Semantic Consistency Gate for Stylized Synthetic Labels (Novelty 2 — Lead 1).
 
 Filters out synthetic ground-truth annotations whose underlying object disappeared or warped
 heavily during aggressive style transfer (CycleGAN / high-strength SDEdit).
@@ -20,7 +20,7 @@ def filter_corrupted_gt_annotations(
 
     Args:
         coco_gt: Original simulator COCO Ground Truth dictionary.
-        stylized_verif_preds: Detections or SAM box-prompted boxes extracted from the stylized image.
+        stylized_verif_preds: Detector predictions extracted from the stylized image.
         min_consistency_iou: Minimum IoU required to confirm the object was not erased/warped.
     """
     preds_by_img: dict[int, list[dict[str, Any]]] = {}

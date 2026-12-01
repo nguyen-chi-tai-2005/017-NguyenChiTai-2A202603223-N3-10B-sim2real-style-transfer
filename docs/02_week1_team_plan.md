@@ -33,16 +33,16 @@ flowchart LR
 *Đóng vai trò "nhạc trưởng" dự án và nắm giữ thước đo chuẩn để mọi mô hình Style Transfer đều được chấm trên cùng một hệ quy chiếu.*
 
 * **Quản trị & Thiết kế thực nghiệm (Ngày 1–2):**
-  * Chốt phạm vi dữ liệu với TV3 (khuyến nghị: subset **3.000–5.000 ảnh SHIFT hoặc VKITTI2** + **5.000 ảnh BDD100K** để vừa sức GPU trong 2 tuần) và bảng ánh xạ lớp thống nhất (theo quy ước tại [labeling_guideline.md](file:///Users/tcnvp/Documents/AI%20Th%E1%BB%B1c%20Chi%E1%BA%BFn%20VinUni/Hackathon/labeling_guideline.md)).
+  * Chốt phạm vi dữ liệu với TV3 (khuyến nghị: subset **3.000–5.000 ảnh SHIFT hoặc VKITTI2** + **5.000 ảnh BDD100K** để vừa sức GPU trong 2 tuần) và bảng ánh xạ 10 lớp chuẩn của `BDD100K` (`configs/taxonomy_bdd100k.yaml`).
   * Quản lý Git repository, cấu hình môi trường chuẩn (`requirements.txt`, cấu trúc thư mục đầu vào/đầu ra cho ảnh sau dịch).
 * **Xây dựng Core Pre-labeling Pipeline (Ngày 2–4):**
-  * Dựng pipeline sinh nhãn tự động (ví dụ `YOLOv8/v11-seg` hoặc `GroundingDINO` kết hợp trọng số [sam3.pt](file:///Users/tcnvp/Documents/AI%20Th%E1%BB%B1c%20Chi%E1%BA%BFn%20VinUni/Hackathon/sam3.pt) sẵn có).
+  * Dựng pipeline sinh nhãn tự động 2D Object Detection (ví dụ `YOLOv8/v11`, `RT-DETR` hoặc detector đã train trên `BDD100K`).
   * Viết script chấm điểm tự động duy nhất `evaluate_prelabel.py` xuất ra đồng thời:
     1. $\text{mAP}_{50}$, $\text{mAP}_{50:95}$ (tổng thể và tách theo kích thước vật thể $\text{AP}_S, \text{AP}_M, \text{AP}_L$).
     2. **Tỉ lệ nhãn Pre-label được giữ lại ($R_{\text{retain}}$)** ở ngưỡng $\text{IoU} \ge 0.5$ và $\ge 0.75$.
 * **Chạy Baseline & Tích hợp Pilot 1 (Ngày 4–7):**
   * Chạy xong toàn bộ con số **Baseline (trước Style Transfer)** vào cuối Ngày 4.
-  * Xây dựng mô-đun **SAM-IoU Label Gate** (dùng box gốc + SAM kiểm tra xem vật thể sau Style Transfer có bị biến dạng/biến mất không).
+  * Xây dựng mô-đun **Consistency Label Gate (`consistency_gate.py`)** kiểm tra xem vật thể gốc sau Style Transfer có bị biến dạng/biến mất do ảo giác hay không.
   * Nhận ảnh đã dịch từ Lead 2 và TV4 vào Ngày 6 để chạy bảng so sánh $\Delta\text{mAP}$ đầu tiên của toàn nhóm vào Ngày 7.
 
 ---
@@ -67,7 +67,7 @@ flowchart LR
 
 * **Ngày 1–3 (Trọng tâm cao nhất):**
   * Tải và trích xuất subset chuẩn của **Virtual KITTI 2 / SHIFT** (ảnh RGB + 2D bbox/instance mask + depth) và **BDD100K** (chọn lọc ảnh rõ nét, phân loại sẵn theo tag thời tiết: `clear`, `overcast`, `rainy`, `dawn/dusk`).
-  * Viết script ánh xạ tên lớp và ID về đúng một chuẩn thống nhất; loại bỏ các box quá nhỏ dưới ngưỡng quy định ($< 1.25\%$ cạnh dài ảnh).
+  * Viết script ánh xạ tên lớp từ `SHIFT` / `VKITTI2` về đúng chuẩn 10 lớp gốc của `BDD100K`; loại bỏ các box suy biến do lỗi render ($< 4$ px).
   * Chia tập `train_style` / `eval_prelabel` cố định (kèm file danh sách ID ảnh) để đảm bảo mọi thành viên test trên đúng một tập ảnh.
 * **Ngày 4–7:**
   * Thống kê EDA ngắn gọn cho báo cáo (số lượng instance theo lớp, tỷ lệ vật thể nhỏ/vừa/lớn giữa Sim và BDD100K).

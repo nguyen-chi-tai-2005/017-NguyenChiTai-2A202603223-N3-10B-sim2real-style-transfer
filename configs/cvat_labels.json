@@ -1,13 +1,12 @@
 [
-  { "name": "Car", "color": "#E6194B", "type": "any", "attributes": [] },
-  { "name": "Bus", "color": "#3CB44B", "type": "any", "attributes": [] },
-  { "name": "Truck", "color": "#FFE119", "type": "any", "attributes": [] },
-  { "name": "Other vehicle", "color": "#4363D8", "type": "any", "attributes": [] },
-  { "name": "Motorcycle", "color": "#F58231", "type": "any", "attributes": [] },
-  { "name": "Motorcyclist", "color": "#911EB4", "type": "any", "attributes": [] },
-  { "name": "Bicycle", "color": "#42D4F4", "type": "any", "attributes": [] },
-  { "name": "Cyclist", "color": "#F032E6", "type": "any", "attributes": [] },
-  { "name": "Pedestrian", "color": "#BFEF45", "type": "any", "attributes": [] },
-  { "name": "Sign", "color": "#FABED4", "type": "any", "attributes": [] },
-  { "name": "Traffic light", "color": "#469990", "type": "any", "attributes": [] }
+  { "name": "pedestrian", "color": "#BFEF45", "type": "rectangle", "attributes": [] },
+  { "name": "rider", "color": "#911EB4", "type": "rectangle", "attributes": [] },
+  { "name": "car", "color": "#E6194B", "type": "rectangle", "attributes": [] },
+  { "name": "truck", "color": "#FFE119", "type": "rectangle", "attributes": [] },
+  { "name": "bus", "color": "#3CB44B", "type": "rectangle", "attributes": [] },
+  { "name": "train", "color": "#4363D8", "type": "rectangle", "attributes": [] },
+  { "name": "motorcycle", "color": "#F58231", "type": "rectangle", "attributes": [] },
+  { "name": "bicycle", "color": "#42D4F4", "type": "rectangle", "attributes": [] },
+  { "name": "traffic light", "color": "#469990", "type": "rectangle", "attributes": [] },
+  { "name": "traffic sign", "color": "#FABED4", "type": "rectangle", "attributes": [] }
 ]

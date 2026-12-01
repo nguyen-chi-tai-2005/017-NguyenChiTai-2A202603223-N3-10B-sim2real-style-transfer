@@ -5,11 +5,12 @@ project:
   image_long_side: 1024
 
 datasets:
-  source_domain: "shift"          # Options: "shift" | "vkitti2" | "combined"
+  source_domain: "shift"          # Options: "shift" | "vkitti2"
   target_domain: "bdd100k"
+  taxonomy_config: "configs/taxonomy_bdd100k.yaml"
   subset_size_sim: 3000           # Recommended Week 1 subset size
-  subset_size_real: 5000
-  weather_strata: ["clear", "overcast", "rainy", "twilight"]
+  subset_size_real: 5000          # Sampled from BDD100K 100k train split
+  weather_strata: ["clear", "overcast", "rainy", "dawn/dusk"]
 
 style_transfer:
   # TV4: Fast frequency baseline
@@ -28,16 +29,15 @@ style_transfer:
     backbone: "stabilityai/sd-turbo"
     denoising_strength: 0.40      # Sweep: [0.25, 0.40, 0.55, 0.70]
     use_controlnet_depth: true
-    use_controlnet_seg: true
+    use_controlnet_canny: true
     # Novelty 1: Protect small instances (< 32x32 px) from generative hallucination
     protect_small_instances: true
     small_instance_max_area: 1024
     small_instance_blend_alpha: 0.25
 
 prelabeling:
-  # Lead 1: Pre-labeler model settings
-  detector_weights: "yolov8m-seg.pt"
-  sam_weights: "../Hackathon/sam3.pt"
+  # Lead 1: Standard 2D Object Detector Pre-labeler (YOLOv8 / RT-DETR / BDD100K-pretrained)
+  detector_weights: "yolov8m.pt"
   confidence_threshold: 0.25
   nms_iou_threshold: 0.60
 
@@ -45,5 +45,5 @@ evaluation:
   # Core Pilot metrics: ΔmAP & Pre-label Retention Rate
   retention_conf_threshold: 0.40
   retention_iou_thresholds: [0.50, 0.75]
-  # Novelty 2: SAM-IoU Gate threshold to filter hallucinated Sim labels
-  sam_consistency_iou_threshold: 0.60
+  # Novelty 2: Geometric/Semantic Consistency Gate threshold to filter hallucinated Sim labels
+  consistency_iou_threshold: 0.50

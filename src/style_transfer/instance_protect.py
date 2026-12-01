@@ -1,7 +1,7 @@
 """Instance-Protected Blending (Novelty 1 — Lead 2).
 
-Prevents generative hallucination on small traffic instances (Sign, Traffic light,
-distant Pedestrian/Cyclist) by applying full style transfer on background regions
+Prevents generative hallucination on small traffic instances (traffic sign, traffic light,
+distant pedestrian/rider/bicycle) by applying full style transfer on background regions
 while softly preserving high-frequency object structure inside small GT bounding boxes.
 """
 
@@ -19,19 +19,13 @@ def blend_small_instances(
     annotations: list[dict[str, Any]],
     max_small_area: float = 1024.0,
     small_instance_alpha: float = 0.35,
-    protected_category_ids: tuple[int, ...] = (4, 5, 6, 7, 8, 9, 10),
+    protected_category_ids: tuple[int, ...] = (0, 1, 6, 7, 8, 9),
     feather_px: int = 5,
 ) -> np.ndarray:
-    """Blend stylized image with structural luminance/detail of small GT instances.
+    """Blend stylized image with structural detail of small GT instances.
 
-    Args:
-        sim_rgb: Original synthetic RGB image (HxWx3, uint8).
-        stylized_rgb: Stylized RGB image from CycleGAN / Diffusion img2img (HxWx3, uint8).
-        annotations: COCO annotations for this image (`bbox` in [x, y, w, h], `category_id`).
-        max_small_area: Area threshold (px^2) below which all classes are protected (default 32x32).
-        small_instance_alpha: Weight of stylized appearance inside protected region (0=pure sim, 1=pure stylized).
-        protected_category_ids: Vulnerable small classes (VRUs, Sign, Traffic light).
-        feather_px: Gaussian feather kernel radius to avoid sharp box seams.
+    Protected BDD100K IDs by default:
+      0: pedestrian, 1: rider, 6: motorcycle, 7: bicycle, 8: traffic light, 9: traffic sign
     """
     if sim_rgb.shape != stylized_rgb.shape:
         stylized_rgb = cv2.resize(stylized_rgb, (sim_rgb.shape[1], sim_rgb.shape[0]))

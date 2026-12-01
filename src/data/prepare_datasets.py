@@ -1,4 +1,4 @@
-"""Dataset converter for BDD100K / SHIFT / Virtual KITTI 2 -> Unified 11-Class COCO JSON (TV3)."""
+"""Dataset converter for BDD100K / SHIFT -> Standard BDD100K 10-Class COCO JSON (TV3)."""
 
 from __future__ import annotations
 
@@ -10,14 +10,14 @@ from typing import Any
 from src.data.taxonomy import (
     UNIFIED_CLASSES,
     load_taxonomy_config,
-    merge_riders_with_two_wheelers,
+    map_raw_objects_to_bdd100k,
     passes_min_size_rule,
 )
 
 
 def build_coco_categories() -> list[dict[str, Any]]:
     return [
-        {"id": cid, "name": cname, "supercategory": "traffic"}
+        {"id": cid, "name": cname, "supercategory": "driving"}
         for cid, cname in UNIFIED_CLASSES.items()
     ]
 
@@ -26,14 +26,14 @@ def convert_bdd100k_or_shift_frames(
     frames_json_path: str | Path,
     output_coco_path: str | Path,
     dataset_name: str = "shift",
-    taxonomy_path: str | Path = "configs/taxonomy_11classes.yaml",
+    taxonomy_path: str | Path = "configs/taxonomy_bdd100k.yaml",
     default_width: int = 1280,
     default_height: int = 720,
     max_images: int | None = None,
 ) -> dict[str, Any]:
-    """Convert BDD100K / SHIFT Scalabel-format JSON into standardized 11-class COCO JSON."""
+    """Convert BDD100K / SHIFT Scalabel-format JSON into standardized 10-class COCO JSON."""
     taxonomy_cfg = load_taxonomy_config(taxonomy_path)
-    min_ratio = float(taxonomy_cfg["filtering"]["min_short_side_ratio"])
+    min_side_px = float(taxonomy_cfg["filtering"].get("min_box_side_px", 4.0))
 
     with open(frames_json_path, "r", encoding="utf-8") as f:
         payload = json.load(f)
@@ -79,10 +79,10 @@ def convert_bdd100k_or_shift_frames(
                 continue
             raw_objs.append({"category": lbl["category"], "bbox": [x1, y1, w, h]})
 
-        merged = merge_riders_with_two_wheelers(raw_objs, dataset_name, taxonomy_cfg)
-        for obj in merged:
+        mapped = map_raw_objects_to_bdd100k(raw_objs, dataset_name, taxonomy_cfg)
+        for obj in mapped:
             bbox = obj["bbox"]
-            if not passes_min_size_rule(bbox, width, height, min_ratio):
+            if not passes_min_size_rule(bbox, min_side_px=min_side_px):
                 continue
             area = bbox[2] * bbox[3]
             annotations.append(
@@ -98,7 +98,7 @@ def convert_bdd100k_or_shift_frames(
             ann_id += 1
 
     coco_dict = {
-        "info": {"description": f"{dataset_name.upper()} standardized to 11 classes"},
+        "info": {"description": f"{dataset_name.upper()} standardized to BDD100K 10 classes"},
         "categories": build_coco_categories(),
         "images": images,
         "annotations": annotations,
@@ -113,7 +113,7 @@ def convert_bdd100k_or_shift_frames(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Convert SHIFT / BDD100K annotations to 11-class COCO JSON.")
+    parser = argparse.ArgumentParser(description="Convert SHIFT / BDD100K annotations to 10-class COCO JSON.")
     parser.add_argument("--input", required=True, help="Path to SHIFT or BDD100K JSON annotations.")
     parser.add_argument("--output", required=True, help="Output COCO JSON path.")
     parser.add_argument("--dataset", choices=["shift", "bdd100k"], default="shift")

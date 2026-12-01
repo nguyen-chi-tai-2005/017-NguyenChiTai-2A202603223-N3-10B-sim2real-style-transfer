@@ -1,4 +1,4 @@
-"""Virtual KITTI 2 (bbox.txt + info.txt) -> Unified 11-Class COCO JSON converter (TV3)."""
+"""Virtual KITTI 2 (bbox.txt + info.txt) -> Standard BDD100K 10-Class COCO JSON converter (TV3)."""
 
 from __future__ import annotations
 
@@ -20,12 +20,12 @@ def convert_vkitti2_sequence(
     info_txt_path: str | Path,
     output_coco_path: str | Path,
     camera_id: int = 0,
-    taxonomy_path: str | Path = "configs/taxonomy_11classes.yaml",
+    taxonomy_path: str | Path = "configs/taxonomy_bdd100k.yaml",
 ) -> dict[str, Any]:
-    """Convert a Virtual KITTI 2 sequence (e.g., Scene01/clone) into 11-class COCO JSON."""
+    """Convert a Virtual KITTI 2 sequence (e.g., Scene01/clone) into BDD100K-aligned COCO JSON."""
     taxonomy_cfg = load_taxonomy_config(taxonomy_path)
     vkitti_map: dict[str, int] = taxonomy_cfg["dataset_mappings"]["vkitti2"]
-    min_ratio = float(taxonomy_cfg["filtering"]["min_short_side_ratio"])
+    min_side_px = float(taxonomy_cfg["filtering"].get("min_box_side_px", 4.0))
 
     track_to_label: dict[int, str] = {}
     with open(info_txt_path, "r", encoding="utf-8") as f:
@@ -74,7 +74,7 @@ def convert_vkitti2_sequence(
         )
         for obj in frame_boxes.get(frame_num, []):
             bbox = obj["bbox"]
-            if not passes_min_size_rule(bbox, width, height, min_ratio):
+            if not passes_min_size_rule(bbox, min_side_px=min_side_px):
                 continue
             annotations.append(
                 {
@@ -89,7 +89,7 @@ def convert_vkitti2_sequence(
             ann_id += 1
 
     coco_dict = {
-        "info": {"description": "Virtual KITTI 2 standardized to 11 classes"},
+        "info": {"description": "Virtual KITTI 2 mapped to BDD100K classes"},
         "categories": build_coco_categories(),
         "images": images,
         "annotations": annotations,
@@ -102,7 +102,7 @@ def convert_vkitti2_sequence(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Convert Virtual KITTI 2 sequence to 11-class COCO JSON.")
+    parser = argparse.ArgumentParser(description="Convert Virtual KITTI 2 sequence to BDD100K-aligned COCO JSON.")
     parser.add_argument("--rgb-dir", required=True, help="Path to frames/rgb/Camera_0")
     parser.add_argument("--bbox-txt", required=True, help="Path to bbox.txt")
     parser.add_argument("--info-txt", required=True, help="Path to info.txt")

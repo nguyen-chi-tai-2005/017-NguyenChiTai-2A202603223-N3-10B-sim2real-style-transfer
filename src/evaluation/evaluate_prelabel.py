@@ -239,7 +239,7 @@ def format_markdown_summary(report: dict[str, Any], method_name: str = "Style Tr
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate ΔmAP and Pre-label Retention Rate.")
-    parser.add_argument("--gt", required=True, help="Path to Ground Truth 11-class COCO JSON.")
+    parser.add_argument("--gt", required=True, help="Path to Ground Truth BDD100K-aligned COCO JSON.")
     parser.add_argument("--pred-before", required=True, help="Predictions JSON before style transfer.")
     parser.add_argument("--pred-after", required=True, help="Predictions JSON after style transfer.")
     parser.add_argument("--method-name", default="Style Transfer")

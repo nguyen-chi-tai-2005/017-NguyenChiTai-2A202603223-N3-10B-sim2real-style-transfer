@@ -11,7 +11,7 @@
 Trong bài toán nhận thức thị giác cho xe tự hành (Object Detection / Instance Segmentation), dữ liệu mô phỏng từ game engine (Unity trong **Virtual KITTI 2**, Unreal Engine/CARLA trong **SHIFT**) cung cấp nhãn Ground Truth (bounding box 2D/3D, instance mask, depth) chính xác tuyệt đối đến từng pixel với chi phí gần như bằng 0. Tuy nhiên, khi đưa vào quy trình **Pre-labeling** (gán nhãn tự động/bán tự động) hoặc huấn luyện mô hình cho ảnh thực tế (**BDD100K**), hiệu năng sụt giảm nghiêm trọng do hai thành phần của **Domain Gap**:
 
 1. **Appearance / Style Gap (Khoảng cách diện mạo - Cấp độ Pixel):** Khác biệt về kết cấu mặt đường (nhựa đường quá mịn trong CGI), phân bố ánh sáng, bóng đổ, hiện tượng lóa ống kính, nhiễu cảm biến camera (sensor noise, motion blur) và điều kiện thời tiết.
-2. **Content / Layout Gap (Khoảng cách bố cục - Cấp độ Ngữ nghĩa):** Khác biệt về mật độ phương tiện, góc đặt camera, tỷ lệ kích thước vật thể và sự xuất hiện của các lớp đặc thù (ví dụ trong quy ước 11 lớp tại [labeling_guideline.md](file:///Users/tcnvp/Documents/AI%20Th%E1%BB%B1c%20Chi%E1%BA%BFn%20VinUni/Hackathon/labeling_guideline.md): tách bạch `Motorcycle` với `Motorcyclist`, `Bicycle` với `Cyclist`, hoặc vật thể nhỏ như `Sign`, `Traffic light`).
+2. **Content / Layout Gap (Khoảng cách bố cục - Cấp độ Ngữ nghĩa):** Khác biệt về mật độ phương tiện, góc đặt camera, tỷ lệ kích thước vật thể và phân bố của 10 lớp giao thông chuẩn trên `BDD100K` (`pedestrian`, `rider`, `car`, `truck`, `bus`, `train`, `motorcycle`, `bicycle`, `traffic light`, `traffic sign`).
 
 > [!IMPORTANT]
 > **Mục tiêu cốt lõi của Style Transfer trong Sim2Real** là thu hẹp tối đa *Appearance Gap* (biến ảnh Sim trông giống ảnh Real về màu sắc, kết cấu, ánh sáng) nhưng phải **bảo toàn nghiêm ngặt hình học và ngữ nghĩa (Semantic & Geometric Consistency)** để nhãn bounding box/mask không bị lệch hoặc biến mất.
@@ -75,7 +75,7 @@ flowchart TD
     ST --> Stylized["Ảnh Sim đã Chuyển Phong cách (Sim-to-Real)"]
 
     subgraph Luong1["Luồng Đánh giá 1: Zero-Shot Pre-labeler trên Ảnh Sim (Đo trực tiếp bằng GT Sim)"]
-        Sim --> Pre1["Chạy Bộ Pre-labeler có sẵn (YOLO / GroundingDINO + SAM3)"]
+        Sim --> Pre1["Chạy Bộ Pre-labeler 2D có sẵn (YOLOv8/v11 / RT-DETR / Faster R-CNN)"]
         Stylized --> Pre2["Chạy cùng Bộ Pre-labeler lên Ảnh sau Style Transfer"]
         Pre1 --> Eval1["So sánh với GT Sim: mAP_before & Tỉ lệ nhãn đạt chuẩn giữ lại"]
         Pre2 --> Eval2["So sánh với GT Sim: mAP_after & Tỉ lệ nhãn đạt chuẩn giữ lại"]
@@ -118,8 +118,8 @@ flowchart TD
 
 | Giai đoạn | Thiết lập Dữ liệu & Mô hình | Nội dung Thực hiện | Đầu ra Kỳ vọng |
 | :--- | :--- | :--- | :--- |
-| **Bước 0: Chuẩn bị & Ánh xạ Lớp** | **SHIFT** (ưu tiên 2.000–5.000 ảnh đa thời tiết) hoặc **VKITTI2** + **BDD100K** (5.000 ảnh ngày/mưa/hoàng hôn) | Chuẩn hóa không gian nhãn chung giữa Sim và BDD100K (`Car`, `Truck`, `Bus`, `Pedestrian`, `Cyclist`, `Motorcyclist`, `Traffic light`, `Sign`). Tách tập test cố định. | Bộ dữ liệu chuẩn hóa định dạng COCO/YOLO. |
-| **Bước 1: Baseline (Trước Style Transfer)** | Ảnh Sim gốc + Bộ Pre-labeler (ví dụ: `YOLOv8/v11-seg` hoặc `GroundingDINO + SAM3`) | 1) Đo chất lượng Pre-labeler chạy trực tiếp trên ảnh Sim gốc.<br>2) Train detector chỉ trên ảnh Sim gốc $\rightarrow$ sinh pre-label trên BDD100K val. | Chỉ số nền: $\text{mAP}_{\text{before}}$, $R_{\text{retain, before}}$, FID gốc. |
+| **Bước 0: Chuẩn bị & Ánh xạ Lớp** | **SHIFT** (ưu tiên 2.000–5.000 ảnh đa thời tiết) hoặc **VKITTI2** + **BDD100K** (5.000 ảnh ngày/mưa/hoàng hôn) | Chuẩn hóa không gian 10 lớp gốc giữa SHIFT/VKITTI2 và BDD100K (`pedestrian`, `rider`, `car`, `truck`, `bus`, `train`, `motorcycle`, `bicycle`, `traffic light`, `traffic sign`). Tách tập test cố định. | Bộ dữ liệu chuẩn hóa định dạng COCO/YOLO. |
+| **Bước 1: Baseline (Trước Style Transfer)** | Ảnh Sim gốc + Bộ Pre-labeler (ví dụ: `YOLOv8/v11`, `RT-DETR` hoặc detector train trên BDD100K) | 1) Đo chất lượng Pre-labeler chạy trực tiếp trên ảnh Sim gốc.<br>2) Train detector chỉ trên ảnh Sim gốc $\rightarrow$ sinh pre-label trên BDD100K val. | Chỉ số nền: $\text{mAP}_{\text{before}}$, $R_{\text{retain, before}}$, FID gốc. |
 | **Bước 2: Pilot 1 — Classical Style Transfer** | **FDA** (không cần train) & **CycleGAN / CUT** (unpaired Sim $\leftrightarrow$ BDD100K) | Dịch bộ ảnh Sim sang phong cách BDD100K. Đánh giá lại cả 2 luồng pre-label. Phân tích lỗi biến dạng theo kích thước vật thể ($\text{AP}_S, \text{AP}_M, \text{AP}_L$). | Bảng so sánh $\Delta\text{mAP}$ và $R_{\text{retain}}$ của CycleGAN/CUT so với Baseline. |
 | **Bước 3: Pilot 2 — Structure-Guided `img2img`** | **CycleGAN-Turbo** hoặc **SD1.5/SDXL `img2img` + ControlNet (Depth/Seg)** + LoRA BDD100K | Điều khiển quá trình dịch ảnh bằng Depth/Mask có sẵn từ VKITTI2/SHIFT; khảo sát đường cong *denoising strength* $t_0 \in \{0.25, 0.40, 0.55, 0.70\}$. | Tìm được điểm tối ưu Pareto giữa độ chân thực và tỉ lệ giữ lại nhãn. |
 
@@ -133,9 +133,9 @@ flowchart TD
    * *Giải pháp:* Tận dụng mask có sẵn của VKITTI2/SHIFT để áp dụng **cường độ dịch ảnh thích nghi theo vùng (Spatially-Adaptive Strength)**: chuyển đổi mạnh trên vùng nền (`road`, `sky`, `building`, `vegetation`) để thu hẹp khoảng cách miền toàn cục, nhưng giảm denoising strength hoặc ràng buộc chặt bằng Edge/Segmentation đối với các instance nhỏ (< $32 \times 32$ px).
    * *Tác động:* Ngăn chặn hoàn toàn hiện tượng mất nhãn vật thể nhỏ, giúp tăng mạnh cả $\Delta\text{mAP}_S$ lẫn *Pre-label Retention Rate*.
 
-2. **Đề xuất 2 — Bộ lọc Kiểm định Nhãn Tự động sau Style Transfer (*Cycle-Semantic / SAM-IoU Label Gate*):**
+2. **Đề xuất 2 — Bộ lọc Kiểm định Nhãn Tự động sau Style Transfer (*Cycle-Semantic / Detector-IoU Consistency Gate*):**
    * *Vấn đề:* Không phải 100% ảnh sinh ra từ GAN/Diffusion đều tốt; đưa các box đã bị biến dạng vào tập train/pre-label sẽ gây nhiễu nhãn (*label noise*).
-   * *Giải pháp:* Sau khi dịch ảnh Sim sang Real, dùng trực tiếp các bounding box gốc làm box prompt đưa vào **SAM / SAM3** (hiện đã có sẵn trọng số [sam3.pt](file:///Users/tcnvp/Documents/AI%20Th%E1%BB%B1c%20Chi%E1%BA%BFn%20VinUni/Hackathon/sam3.pt) trong workspace) trên ảnh đã dịch để trích xuất mask mới, rồi tính $\text{IoU}(\text{Mask}_{\text{SAM, stylized}}, \text{Mask}_{\text{GT, sim}})$. Bất kỳ instance nào có $\text{IoU} < 0.6$ bị đánh dấu là "hỏng do ảo giác" và loại bỏ hoặc khôi phục từ ảnh gốc trước khi huấn luyện.
+   * *Giải pháp:* Sau khi dịch ảnh Sim sang Real, chạy mô hình kiểm chứng (Object Detector / Segmentation độc lập) trên ảnh đã dịch để đối chiếu với bounding box gốc của Simulator thông qua $\text{IoU}(\text{Box}_{\text{stylized}}, \text{Box}_{\text{GT, sim}})$. Bất kỳ instance nào rơi xuống dưới ngưỡng nhất quán ($\text{IoU} < 0.5$) bị đánh dấu là "biến dạng do ảo giác" và loại bỏ hoặc khôi phục từ ảnh gốc trước khi huấn luyện.
    * *Tác động:* Trực tiếp định lượng được tỉ lệ nhãn hợp lệ giữ lại sau dịch ảnh và nâng cao chất lượng mô hình downstream trên BDD100K.
 
 3. **Đề xuất 3 — Style Transfer Phân tầng theo Điều kiện Thời tiết / Ánh sáng (*Condition-Matched Sim2Real: SHIFT $\leftrightarrow$ BDD100K*):**

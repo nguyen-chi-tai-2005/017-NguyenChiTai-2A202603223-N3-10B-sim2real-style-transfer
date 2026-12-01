@@ -1,0 +1,59 @@
+# Standard BDD100K 10-Class Object Detection Taxonomy
+# Official cross-domain mapping for SHIFT / Virtual KITTI 2 -> BDD100K
+
+classes:
+  0: "pedestrian"
+  1: "rider"
+  2: "car"
+  3: "truck"
+  4: "bus"
+  5: "train"
+  6: "motorcycle"
+  7: "bicycle"
+  8: "traffic light"
+  9: "traffic sign"
+
+filtering:
+  # Standard minimum bounding box size in pixels (removes 1-2px rendering artifacts)
+  min_box_side_px: 4.0
+
+dataset_mappings:
+  # BDD100K official 10 detection classes -> Standard ID (0..9)
+  bdd100k:
+    pedestrian: 0
+    other person: 0
+    rider: 1
+    car: 2
+    truck: 3
+    bus: 4
+    train: 5
+    motorcycle: 6
+    bicycle: 7
+    traffic light: 8
+    traffic sign: 9
+
+  # SHIFT (CVPR 2022) official classes -> Standard BDD100K ID (0..9)
+  # SHIFT was explicitly designed by Sun et al. to match BDD100K's taxonomy.
+  shift:
+    pedestrian: 0
+    rider: 1
+    motorcyclist: 1
+    bicyclist: 1
+    car: 2
+    truck: 3
+    bus: 4
+    train: 5
+    motorcycle: 6
+    bicycle: 7
+    traffic light: 8
+    traffic sign: 9
+
+  # Virtual KITTI 2 native classes -> Standard BDD100K ID
+  # Note: When benchmarking VKITTI2 -> BDD100K, evaluation automatically restricts
+  # mAP calculation to the active overlapping classes present in VKITTI2 Ground Truth.
+  vkitti2:
+    Car: 2
+    Van: 2
+    Truck: 3
+    TrafficLight: 8
+    TrafficSign: 9

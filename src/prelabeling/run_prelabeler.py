@@ -1,7 +1,7 @@
-"""Pre-labeler Inference Runner exporting COCO Predictions JSON (Lead 1).
+"""Pre-labeler Inference Runner exporting BDD100K 10-Class COCO Predictions JSON (Lead 1).
 
-Runs a pre-trained YOLO / YOLO-seg detector on a directory of images (raw Sim or Stylized)
-and maps COCO 80-class IDs (or custom 11-class IDs) into our unified 11-class schema.
+Runs a pre-trained 2D Object Detector (YOLO / RT-DETR, either COCO-80 or BDD100K-10 trained)
+on a directory of images (raw Sim or Stylized) and outputs standardized COCO predictions.
 """
 
 from __future__ import annotations
@@ -11,16 +11,17 @@ import json
 from pathlib import Path
 from typing import Any
 
-# Standard COCO-80 index -> Unified 11-class ID
-COCO80_TO_UNIFIED11: dict[int, int] = {
-    0: 8,   # person -> Pedestrian (merged into Motorcyclist/Cyclist if overlapping 2-wheeler)
-    1: 6,   # bicycle -> Bicycle
-    2: 0,   # car -> Car
-    3: 4,   # motorcycle -> Motorcycle
-    5: 1,   # bus -> Bus
-    7: 2,   # truck -> Truck
-    9: 10,  # traffic light -> Traffic light
-    11: 9,  # stop sign -> Sign
+# Standard COCO-80 index -> BDD100K 10-class ID
+COCO80_TO_BDD10: dict[int, int] = {
+    0: 0,   # person -> pedestrian
+    1: 7,   # bicycle -> bicycle
+    2: 2,   # car -> car
+    3: 6,   # motorcycle -> motorcycle
+    5: 4,   # bus -> bus
+    6: 5,   # train -> train
+    7: 3,   # truck -> truck
+    9: 8,   # traffic light -> traffic light
+    11: 9,  # stop sign -> traffic sign
 }
 
 
@@ -30,7 +31,7 @@ def run_yolo_prelabeler(
     output_pred_json: str | Path,
     weights: str = "yolov8m.pt",
     conf: float = 0.25,
-    is_custom_11class: bool = False,
+    is_bdd10_weights: bool = False,
 ) -> list[dict[str, Any]]:
     from ultralytics import YOLO
 
@@ -55,7 +56,7 @@ def run_yolo_prelabeler(
             clss = res.boxes.cls.cpu().numpy().astype(int)
 
             for (x1, y1, x2, y2), score, raw_cid in zip(xyxy, confs, clss):
-                mapped_cid = int(raw_cid) if is_custom_11class else COCO80_TO_UNIFIED11.get(int(raw_cid))
+                mapped_cid = int(raw_cid) if is_bdd10_weights else COCO80_TO_BDD10.get(int(raw_cid))
                 if mapped_cid is None:
                     continue
                 predictions.append(
@@ -87,7 +88,7 @@ def main() -> None:
     parser.add_argument("--out-pred", required=True, help="Output COCO predictions JSON.")
     parser.add_argument("--weights", default="yolov8m.pt")
     parser.add_argument("--conf", type=float, default=0.25)
-    parser.add_argument("--custom-11class", action="store_true")
+    parser.add_argument("--bdd10-weights", action="store_true", help="Set if detector was trained on BDD100K 10 classes.")
     args = parser.parse_args()
 
     preds = run_yolo_prelabeler(
@@ -96,7 +97,7 @@ def main() -> None:
         output_pred_json=args.out_pred,
         weights=args.weights,
         conf=args.conf,
-        is_custom_11class=args.custom_11class,
+        is_bdd10_weights=args.bdd10_weights,
     )
     print(f"Generated {len(preds)} pre-label predictions -> {args.out_pred}")
 

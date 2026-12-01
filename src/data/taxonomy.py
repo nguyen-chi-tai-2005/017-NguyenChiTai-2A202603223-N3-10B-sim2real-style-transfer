@@ -1,4 +1,4 @@
-"""Unified 11-class taxonomy and rider+vehicle merging logic (TV3)."""
+"""Standard BDD100K 10-class taxonomy and cross-dataset mapping utilities (TV3)."""
 
 from __future__ import annotations
 
@@ -7,22 +7,22 @@ from typing import Any
 
 import yaml
 
+# Official BDD100K 10 Object Detection Classes (aligned natively with SHIFT)
 UNIFIED_CLASSES: dict[int, str] = {
-    0: "Car",
-    1: "Bus",
-    2: "Truck",
-    3: "Other vehicle",
-    4: "Motorcycle",
-    5: "Motorcyclist",
-    6: "Bicycle",
-    7: "Cyclist",
-    8: "Pedestrian",
-    9: "Sign",
-    10: "Traffic light",
+    0: "pedestrian",
+    1: "rider",
+    2: "car",
+    3: "truck",
+    4: "bus",
+    5: "train",
+    6: "motorcycle",
+    7: "bicycle",
+    8: "traffic light",
+    9: "traffic sign",
 }
 
 
-def load_taxonomy_config(config_path: str | Path = "configs/taxonomy_11classes.yaml") -> dict[str, Any]:
+def load_taxonomy_config(config_path: str | Path = "configs/taxonomy_bdd100k.yaml") -> dict[str, Any]:
     with open(config_path, "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
 
@@ -53,87 +53,28 @@ def compute_box_iou_xywh(box_a: list[float], box_b: list[float]) -> float:
     return inter_area / denom if denom > 0.0 else 0.0
 
 
-def union_bbox_xywh(box_a: list[float], box_b: list[float]) -> list[float]:
-    ax1, ay1, ax2, ay2 = bbox_xywh_to_xyxy(box_a)
-    bx1, by1, bx2, by2 = bbox_xywh_to_xyxy(box_b)
-    ux1, uy1 = min(ax1, bx1), min(ay1, by1)
-    ux2, uy2 = max(ax2, bx2), max(ay2, by2)
-    return [ux1, uy1, ux2 - ux1, uy2 - uy1]
-
-
-def passes_min_size_rule(
-    bbox_xywh: list[float],
-    img_width: int,
-    img_height: int,
-    min_short_side_ratio: float = 0.0125,
-) -> bool:
-    """Enforce labeling_guideline.md Rule 2.3: short bbox side >= 1.25% of image long side."""
+def passes_min_size_rule(bbox_xywh: list[float], min_side_px: float = 4.0) -> bool:
+    """Filter degenerate 1-2px rendering artifacts while keeping valid small objects."""
     _, _, w, h = bbox_xywh
-    short_side = min(w, h)
-    long_img_side = max(img_width, img_height)
-    return short_side >= (min_short_side_ratio * long_img_side)
+    return min(w, h) >= min_side_px
 
 
-def merge_riders_with_two_wheelers(
+def map_raw_objects_to_bdd100k(
     raw_objects: list[dict[str, Any]],
     dataset_name: str,
     taxonomy_cfg: dict[str, Any],
-    pair_iou_threshold: float = 0.05,
 ) -> list[dict[str, Any]]:
-    """Map native SHIFT/BDD100K/VKITTI2 labels to 11 classes and merge Rider + 2-Wheeler.
-
-    Per labeling_guideline.md:
-      - Motorcycle with >=1 rider -> single instance 'Motorcyclist' (5)
-      - Bicycle with >=1 rider -> single instance 'Cyclist' (7)
-      - Unpaired rider -> fallback to 'Pedestrian' (8) if standing, or 'Motorcyclist' if labeled motorcyclist
-    """
+    """Map native SHIFT, BDD100K, or Virtual KITTI 2 labels to BDD100K 10-class IDs."""
     ds_key = dataset_name.lower()
-    mapping: dict[str, Any] = taxonomy_cfg["dataset_mappings"][ds_key]
-    rider_names = {n.lower() for n in mapping.get("rider_class_names", [])}
-    norm_map = {k.lower(): v for k, v in mapping.items() if k != "rider_class_names"}
+    mapping: dict[str, int] = taxonomy_cfg["dataset_mappings"][ds_key]
+    norm_map = {k.lower(): int(v) for k, v in mapping.items()}
 
-    riders: list[dict[str, Any]] = []
-    two_wheelers: list[dict[str, Any]] = []
-    others: list[dict[str, Any]] = []
-
+    mapped_objects: list[dict[str, Any]] = []
     for obj in raw_objects:
         raw_cls = str(obj["category"]).strip()
-        cls_lookup = raw_cls if ds_key == "vkitti2" else raw_cls.lower()
-
-        if raw_cls.lower() in rider_names:
-            riders.append(obj)
-            continue
-
-        mapped_id = mapping.get(cls_lookup) if ds_key == "vkitti2" else norm_map.get(cls_lookup)
+        mapped_id = mapping.get(raw_cls) if ds_key == "vkitti2" else norm_map.get(raw_cls.lower())
         if mapped_id is None:
             continue
+        mapped_objects.append({**obj, "category_id": int(mapped_id)})
 
-        entry = {**obj, "category_id": int(mapped_id)}
-        if mapped_id in (4, 6):
-            two_wheelers.append(entry)
-        else:
-            others.append(entry)
-
-    # Greedily pair each rider to the highest-IoU overlapping motorcycle (4) or bicycle (6)
-    for rider in riders:
-        best_idx = -1
-        best_iou = 0.0
-        for idx, vehicle in enumerate(two_wheelers):
-            iou = compute_box_iou_xywh(rider["bbox"], vehicle["bbox"])
-            if iou > best_iou:
-                best_iou = iou
-                best_idx = idx
-
-        if best_idx >= 0 and best_iou >= pair_iou_threshold:
-            target = two_wheelers[best_idx]
-            target["bbox"] = union_bbox_xywh(target["bbox"], rider["bbox"])
-            if target["category_id"] == 4:
-                target["category_id"] = 5  # Motorcycle -> Motorcyclist
-            elif target["category_id"] == 6:
-                target["category_id"] = 7  # Bicycle -> Cyclist
-        else:
-            r_name = str(rider["category"]).lower()
-            fallback_id = 5 if "motor" in r_name else (7 if "bicyc" in r_name else 8)
-            others.append({**rider, "category_id": fallback_id})
-
-    return others + two_wheelers
+    return mapped_objects
