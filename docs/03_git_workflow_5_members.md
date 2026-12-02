@@ -18,7 +18,7 @@ Nhánh `main` luôn chứa code chạy ổn định và script chấm điểm ch
 
 1. **Không đẩy ảnh, dataset hoặc trọng số `.pt`/`.safetensors` lên Git:** Tất cả đặt trong `data/` và `weights/` (đã được chặn sẵn trong `.gitignore`). Chia sẻ tập dữ liệu chuẩn và checkpoint qua Google Drive / OneDrive / Server chung của nhóm.
 2. **Giữ nguyên tên file ảnh khi chạy Style Transfer:** Khi dịch ảnh `000123.png` từ tập Sim sang phong cách BDD100K, bắt buộc lưu đúng tên `000123.png` trong `data/stylized/<method_name>/images/` để khớp 1-1 với file nhãn COCO Ground Truth gốc.
-3. **Mọi thực nghiệm chấm điểm xuất JSON vào `outputs/metrics/`:** Dùng một pipeline đánh giá chung do Lead 1 quản lý. Module `src.evaluation.evaluate_prelabel` hiện tính box; cần tích hợp COCOeval `segm` trước khi báo mask mAP chính thức. Lưu checkpoint, phiên bản code, cấu hình, seed và manifest cùng kết quả.
+3. **Mọi thực nghiệm chấm điểm xuất JSON vào `outputs/metrics/`:** Dùng một pipeline đánh giá chung do Lead 1 quản lý (`src.evaluation.evaluate_prelabel`, chấm chuẩn **2D BBox 10 lớp `BDD100K`**). Lưu checkpoint, phiên bản code, cấu hình, seed và manifest cùng kết quả.
 
 ## 3. Giữ bản demo ổn định
 

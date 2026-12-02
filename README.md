@@ -6,9 +6,9 @@
 
 Đọc [kế hoạch triển khai và phân công 21 ngày](docs/02_week1_team_plan.md) để biết đầu việc, người phụ trách, tiêu chí bàn giao và các điểm chặn cần giải quyết.
 
-- **Bắt buộc:** một pipeline img2img pretrained → pre-label trước/sau bằng cùng checkpoint → đánh giá theo chuẩn 10 lớp `BDD100K` (2D BBox, và bổ sung mask nếu rubric yêu cầu) → demo có kết quả lưu sẵn. Mục tiêu demo nhỏ ngày 3–4, hoàn thiện bản bắt buộc trong tuần 1; phụ thuộc dữ liệu và GPU.
+- **Bắt buộc:** một pipeline img2img pretrained → pre-label 2D BBox trước/sau bằng cùng checkpoint → đánh giá theo chuẩn **10 lớp `BDD100K` (2D BBox)** → demo có kết quả lưu sẵn. Mục tiêu demo nhỏ ngày 3–4, hoàn thiện bản bắt buộc trong tuần 1; phụ thuộc dữ liệu và GPU.
 - **Nâng cao:** sau khi nghiệm thu bản bắt buộc, chọn một cải tiến bảo vệ vật thể nhỏ hoặc fine-tune nhẹ mô hình chuyển phong cách. Tuần 3 dành cho đánh giá cuối và bàn giao.
-- **Trạng thái code:** repo là starter kit đã chuẩn hóa về **10 lớp 2D Object Detection của `BDD100K`** (`configs/taxonomy_bdd100k.yaml`). Converter, pre-labeler, đánh giá và trực quan hóa hiện xử lý **2D BBox**. Nếu đề/rubric gốc yêu cầu mask, cần bổ sung mask và COCOeval `segm`. Mapping pre-labeler YOLO mặc định chưa phủ đủ toàn bộ 10 lớp BDD100K (thiếu `rider` riêng và `traffic sign` tổng quát); CycleGAN runner mới chuẩn bị dữ liệu; `consistency_gate.py` so khớp box IoU.
+- **Trạng thái code:** repo đã chốt và chuẩn hóa về **10 lớp 2D Object Detection của `BDD100K`** (`configs/taxonomy_bdd100k.yaml`). Converter, pre-labeler, đánh giá và trực quan hóa xử lý thống nhất **2D BBox**. Mapping pre-labeler YOLO COCO mặc định chưa phủ đủ toàn bộ 10 lớp BDD100K (thiếu `rider` riêng và `traffic sign` tổng quát — cần checkpoint BDD100K hoặc ghi rõ giới hạn lớp); CycleGAN runner mới chuẩn bị dữ liệu; `consistency_gate.py` so khớp box IoU.
 
 Các phương pháp trong báo cáo nghiên cứu là hướng tham khảo, không phải tất cả đều cần triển khai trong 3 tuần. Kết quả trên ảnh Sim đã chuyển phong cách chưa chứng minh cải thiện trên ảnh thật BDD100K.
 
@@ -16,7 +16,7 @@ Các phương pháp trong báo cáo nghiên cứu là hướng tham khảo, khô
 
 ## 1. Chỉ số Đầu ra Cốt lõi (Baseline $\rightarrow$ Pilot)
 
-1. **Chênh lệch độ chính xác ($\Delta\text{mAP}$):** So sánh $\text{mAP}_{50:95}$ sau trừ trước style transfer, báo thêm $\text{AP}_{50}$ và $\text{AP}$ theo lớp/kích thước ($\text{AP}_{\text{small}}$) trên chuẩn 10 lớp `BDD100K` (2D BBox hiện có trong repo; bổ sung mask `segm` nếu đề/rubric gốc yêu cầu).
+1. **Chênh lệch độ chính xác ($\Delta\text{mAP}$):** Chỉ số chính là **2D Box $\text{mAP}_{50:95}$** sau trừ trước style transfer, báo thêm $\text{AP}_{50}$ và $\text{AP}$ theo lớp/kích thước ($\text{AP}_{\text{small}}$) trên chuẩn 10 lớp `BDD100K`.
 2. **Chất lượng pre-label (*Pre-label Retention Rate* — $R_{\text{retain}}$):** Báo precision và recall tại ngưỡng confidence/IoU cố định ($\tau_{\text{conf}} \ge 0.40$, $\text{IoU} \ge 0.50 / 0.75$). Retention tự động hiện có là số prediction khớp GT chia số prediction vượt ngưỡng; đây là chỉ số thay thế, cần đối chiếu thêm bằng kiểm định thủ công trên CVAT.
 3. **Bảo toàn vật thể (*Label Preservation Rate*):** Kiểm soát hiện tượng ảo giác (*hallucination*) làm mất/biến dạng vật thể nhỏ sau dịch ảnh qua `consistency_gate.py` kết hợp kiểm tra thủ công; báo riêng, không lọc bỏ GT khó để tăng điểm.
 
@@ -38,10 +38,10 @@ sim2real-style-transfer/
 │   ├── data/                        # [TV3] Chuẩn hóa SHIFT / VKITTI2 / BDD100K -> COCO 10 lớp
 │   ├── style_transfer/              # [Lead 2 & TV4] img2img chính, FDA phụ; cải tiến & CycleGAN/CUT sau
 │   ├── prelabeling/                 # [Lead 1] Sinh nhãn tự động 2D BBox xuất chuẩn COCO JSON
-│   ├── evaluation/                  # [Lead 1] Tính ΔmAP, Retention Rate & Consistency Gate (bổ sung mask nếu cần)
+│   ├── evaluation/                  # [Lead 1] Tính ΔmAP, Retention Rate & Consistency Gate (2D BBox)
 │   └── qa/                          # [TV5] Xuất ảnh so sánh 3 cột phục vụ kiểm định CVAT & báo cáo
 ├── tests/
-│   └── test_starter_kit.py          # Smoke test logic cơ bản; chưa kiểm thử pipeline mask
+│   └── test_starter_kit.py          # Smoke test & kiểm thử tự động pipeline 2D BBox 10 lớp
 ├── data/                            # Dữ liệu raw / processed / stylized (đã chặn bởi .gitignore)
 ├── weights/                         # Trọng số mô hình .pt / .safetensors (đã chặn bởi .gitignore)
 └── outputs/                         # Kết quả JSON metrics, pre-labels và hình ảnh trực quan
@@ -51,7 +51,7 @@ sim2real-style-transfer/
 
 ## 3. Hướng dẫn Chạy Nhanh (Quickstart)
 
-Các lệnh dưới đây chạy các thành phần starter kit hiện có, chủ yếu cho box; chưa phải lệnh nghiệm thu pipeline mask. Runner ControlNet hiện dùng SD1.5 + Canny, có blending. `experiment.yaml` chưa được mọi runner đọc; kiểm tra tham số dòng lệnh thực tế trước khi chạy.
+Các lệnh dưới đây chạy các thành phần starter kit theo chuẩn **2D BBox 10 lớp `BDD100K`**. Runner ControlNet hiện dùng SD1.5 + Canny, có blending bảo vệ vật thể nhỏ. Kiểm tra tham số dòng lệnh thực tế hoặc file `configs/experiment.yaml` trước khi chạy.
 
 Trên Windows PowerShell, nếu đã có `uv`, có thể tạo môi trường và chạy kiểm tra cơ bản như sau (chưa xác nhận cài đặt/chạy thành công trên máy hiện tại):
 

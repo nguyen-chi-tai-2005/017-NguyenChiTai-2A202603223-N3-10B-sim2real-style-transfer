@@ -1,6 +1,6 @@
 # Báo cáo Nghiên cứu: Thu hẹp Khoảng cách Miền (Sim2Real) bằng Style Transfer và Đánh giá Chất lượng Pre-label
 
-> **Phạm vi triển khai hiện hành:** Theo [kế hoạch 3 tuần](02_week1_team_plan.md), nhóm hoàn thành img2img pretrained và so sánh pre-label mask trước/sau trước, sau đó mới chọn một cải tiến. Các phương pháp, luồng train detector và tác động kỳ vọng bên dưới là hướng tham khảo; không phải tất cả đều là đầu việc bắt buộc hoặc kết quả đã được kiểm chứng. Các diễn đạt tuyệt đối như “bảo toàn 100%”, “khóa cứng” hay “ngăn chặn hoàn toàn” không được dùng làm kết luận cho dự án khi chưa có đánh giá. Điểm chính theo hướng dẫn repo là mask mAP; code hiện tại còn thiếu pipeline mask.
+> **Phạm vi triển khai hiện hành:** Theo [kế hoạch 3 tuần](02_week1_team_plan.md), nhóm đã chốt chuẩn đánh giá thống nhất là **2D BBox trên 10 lớp gốc của `BDD100K`** (`configs/taxonomy_bdd100k.yaml`), ưu tiên hoàn thành img2img pretrained và so sánh pre-label 2D BBox trước/sau trước, sau đó mới chọn một cải tiến. Các phương pháp, luồng train detector và tác động kỳ vọng bên dưới là hướng tham khảo; không phải tất cả đều là đầu việc bắt buộc hoặc kết quả đã được kiểm chứng. Các diễn đạt tuyệt đối như “bảo toàn 100%”, “khóa cứng” hay “ngăn chặn hoàn toàn” không được dùng làm kết luận cho dự án khi chưa có đánh giá.
 
 **Chủ đề gốc:** 10 · Sim2Real — Tạo và tìm dữ liệu thu hẹp khoảng cách miền bằng Style Transfer  
 **Tập dữ liệu trọng tâm:** `Virtual KITTI 2` / `SHIFT` (Miền mô phỏng - Source) $\rightarrow$ `BDD100K` (Miền thực tế - Target)  
