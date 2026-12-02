@@ -38,6 +38,8 @@ style_transfer:
 prelabeling:
   # Lead 1: Standard 2D Object Detector Pre-labeler (YOLOv8 / RT-DETR / BDD100K-pretrained)
   detector_weights: "yolov8m.pt"
+  is_bdd10_weights: false
+  infer_rider_heuristic: true     # Reclassify COCO person overlapping bike/moto -> rider (class 1)
   confidence_threshold: 0.25
   nms_iou_threshold: 0.60
 
