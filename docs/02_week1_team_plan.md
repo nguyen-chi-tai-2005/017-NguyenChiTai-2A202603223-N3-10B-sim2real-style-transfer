@@ -1,113 +1,136 @@
-# Kế hoạch Phân công Công việc Tuần 1 (Đã Cập nhật theo Starter Repo & Chuẩn BDD100K)
+# Kế hoạch triển khai 3 tuần — Sim2Real Style Transfer
 
-**Thời lượng tổng dự án:** 2 Tuần | **Quy mô nhóm:** 5 Thành viên (2 Lead + 3 Thành viên)  
-**Chuẩn dữ liệu & nhãn:** `Virtual KITTI 2 / SHIFT` (Sim) $\rightarrow$ `BDD100K` (Real — 10 lớp 2D Object Detection gốc).
+Nhóm gồm 5 người: Lead 1, Lead 2, TV3, TV4 và TV5. Ngày 1 là ngày nhóm chính thức bắt đầu; các mốc là mục tiêu làm việc, chưa phải tiến độ đã hoàn thành. Giữ tên file hiện tại để các liên kết trong repo tiếp tục hoạt động.
 
 > [!IMPORTANT]
-> **Nguyên tắc phân công sau khi đã có Starter Repo:**
-> * Các khung code cơ bản (`taxonomy.py`, `fda.py`, `evaluate_prelabel.py`, `visualize_comparison.py`) **đã có sẵn trong repo** — các thành viên **không viết lại từ đầu** mà sử dụng ngay để đẩy nhanh tiến độ thêm ~2 ngày.
-> * **2 Người dẫn đầu (Lead 1 & Lead 2 — ~60% khối lượng):** Chịu trách nhiệm toàn bộ phần nặng nhất về thực nghiệm, huấn luyện/tinh chỉnh mô hình trên GPU, nâng cấp chất lượng Pre-labeler 10 lớp `BDD100K` và tích hợp bảng kết quả chuẩn của nhóm.
-> * **3 Thành viên (TV3, TV4, TV5 — ~40% khối lượng):** Phụ trách 3 luồng độc lập gồm Dữ liệu thật, Huấn luyện `CycleGAN/CUT` + đo `FID`, và Kiểm định thực tế trên `CVAT` + Báo cáo.
+> **Nguyên tắc tận dụng Starter Repo:** Các khung code cơ bản (`taxonomy.py`, `fda.py`, `evaluate_prelabel.py`, `consistency_gate.py`, `visualize_comparison.py`) đã có sẵn trong repo theo chuẩn **10 lớp 2D Object Detection của `BDD100K`** (`configs/taxonomy_bdd100k.yaml`). Các thành viên không viết lại từ đầu mà mở rộng/tinh chỉnh trực tiếp trên khung hiện có.
 
----
+## 1. Mục tiêu và hướng triển khai
 
-## 1. Sơ đồ Phối hợp & Bàn giao Tuần 1
+**Hoàn thành bài toán bắt buộc trước, sau đó mới triển khai một hướng nâng cao.**
 
-```mermaid
-flowchart LR
-    TV3["TV3: Tải & Đóng gói Subset (VKITTI2/SHIFT + BDD100K 100k)"] -->|"Ngày 1: Gói mồi 50 ảnh / Ngày 2: Subset 3k-5k ảnh"| L1["Lead 1: Tinh chỉnh Pre-labeler BDD10 & Chấm ΔmAP / Retention"]
-    TV3 -->|"Ngày 2: Tập Unpaired Sim & BDD100K"| TV4["TV4: Chạy FDA + Train CycleGAN/CUT & Tính FID"]
-    TV3 -->|"Ngày 2: Ảnh Sim + Depth Map"| L2["Lead 2: Train LoRA BDD100K + ControlNet / CycleGAN-Turbo"]
+Bài toán chính: chuyển ảnh mô phỏng (`Virtual KITTI 2` / `SHIFT`) sang phong cách ảnh giao thông thực (`BDD100K`) bằng style transfer, rồi đo chất lượng pre-label trước và sau. Dùng cùng một mô hình sinh nhãn tự động (pre-labeler) cho cả hai phía để xác định tác động của style transfer.
 
-    L1 -->|"Ngày 3: Chốt số liệu Baseline"| Gate["Ngày 6-7: Chấm điểm Đồng bộ (Baseline vs. FDA vs. CycleGAN vs. Diffusion)"]
-    TV4 -->|"Ngày 3: Ảnh FDA / Ngày 5-6: Ảnh CycleGAN & CUT"| Gate
-    L2 -->|"Ngày 5-6: Ảnh Diffusion ControlNet + Bảo vệ vật thể nhỏ"| Gate
+Codebase hiện tại đã chuẩn hóa theo **10 lớp 2D Object Detection gốc của `BDD100K`** (`configs/taxonomy_bdd100k.yaml`, `configs/cvat_labels.json`) với bộ chấm 2D BBox. Lead 1 đối chiếu bản đề/rubric gốc trong ngày 1 để xác nhận có yêu cầu bổ sung **mask mAP@[.5:.95]** (`COCOeval segm`) hay dùng **2D BBox mAP** làm chỉ số chính; nếu cần mask, ghi rõ điều chỉnh và ưu tiên bổ sung mask trước khi chốt kết quả chính.
 
-    Gate --> TV5["TV5: Audit nhãn trên CVAT, Phân tích Lỗi Hallucination & Khung Báo cáo"]
-```
+Hướng ban đầu là **img2img pretrained với ControlNet Canny**, tận dụng runner đã có (`src/style_transfer/diffusion_controlnet.py`). FDA là baseline phụ để kiểm tra luồng dữ liệu. Không đặt yêu cầu train mô hình từ đầu. Fine-tune là tinh chỉnh trọng số pretrained; chỉ thực hiện khi có nhu cầu cụ thể, dữ liệu phù hợp và ước lượng thời gian.
 
----
+## 2. Hai mức bàn giao
 
-## 2. Chi tiết Nhiệm vụ Từng Thành viên (Tuần 1: Ngày 1 $\rightarrow$ Ngày 7)
+| Mức | Công việc | Điều kiện hoàn thành |
+| --- | --- | --- |
+| **A — Bắt buộc** | Chuẩn hóa ảnh và GT (10 lớp `BDD100K`; bổ sung mask nếu rubric yêu cầu); chạy img2img pretrained; sinh pre-label trước/sau; chấm điểm; dựng demo | Có bộ ảnh chạy xuyên suốt, đầu ra đúng quy ước, bảng điểm và demo chạy lại được |
+| **B — Nâng cao** | Chọn một cải tiến: bảo vệ vật thể nhỏ (`instance_protect.py`), fine-tune nhẹ mô hình chuyển phong cách (LoRA / CycleGAN-Turbo), hoặc thêm baseline CycleGAN/CUT | So sánh với bản A trên cùng tập đánh giá và cùng checkpoint pre-labeler; ghi cả kết quả tốt và xấu |
 
-### 👑 Lead 1 — Trưởng nhóm Kỹ thuật & Phụ trách Pre-labeling / Đánh giá (~30% khối lượng)
-* **Đã có sẵn trong Repo:** `src/evaluation/evaluate_prelabel.py`, `src/evaluation/consistency_gate.py`, `src/prelabeling/run_prelabeler.py`.
-* **Nhiệm vụ thực tế phải làm trong Tuần 1:**
-  1. **Ngày 1 (Kick-off & Môi trường):** Quản lý nhánh `main` trên GitHub, lập bảng Google Sheets theo dõi thực nghiệm chung; kiểm thử luồng chạy `run_prelabeler.py` $\rightarrow$ `evaluate_prelabel.py` ngay trên gói mồi 50 ảnh của TV3.
-  2. **Ngày 2–3 (Chuẩn hóa Bộ Pre-labeler 10 lớp BDD100K & Chốt Baseline):**
-     * Bộ YOLO mặc định trên COCO 80 lớp thiếu lớp `rider` riêng và chỉ có `stop sign` thay vì toàn bộ `traffic sign`. **Lead 1** cần fine-tune nhanh một bản `YOLOv8m` / `RT-DETR` trên tập train `BDD100K` (hoặc dùng checkpoint pretrained BDD100K) với cờ `--bdd10-weights` để bộ Pre-labeler bắt đủ cả 10 lớp chuẩn của `BDD100K`.
-     * Chạy và khóa cứng toàn bộ con số **Baseline (trước Style Transfer)** vào cuối Ngày 3 ($\text{mAP}_{50}$, $\text{mAP}_{50:95}$, $\text{AP}_S$, $R_{\text{retain}}$).
-  3. **Ngày 4–7 (Vận hành Cổng Lọc Ảo giác & Tổng hợp Pilot 1):**
-     * Chạy thực nghiệm `consistency_gate.py` trên các bộ ảnh do TV4 và Lead 2 sinh ra để đo **Tỉ lệ Bảo toàn Nhãn Gốc (*Label Preservation Rate*)** khi dịch ảnh.
-     * Chấm điểm đồng bộ tất cả phương pháp (`FDA`, `CycleGAN`, `CUT`, `ControlNet / CycleGAN-Turbo`) để xuất bảng tổng hợp $\Delta\text{mAP}$ và *Retention Rate* cuối Tuần 1.
+Chỉ bắt đầu mức B khi bản A đáp ứng checklist ở mục 8. Giữ bản A chạy được trong suốt thời gian phát triển nâng cao. Nếu mức A trễ, giảm phạm vi mức B để bảo đảm bàn giao.
 
----
+Trong 3 tuần này, chưa triển khai đồng thời CycleGAN, CUT, CycleGAN-Turbo, nhiều ControlNet, LoRA và SAM gate. Huấn luyện detector trên ảnh stylized rồi đánh giá trên ảnh thật là hướng mở rộng riêng, chưa thuộc đường bàn giao chính.
 
-### 👑 Lead 2 — Trưởng nhóm Mô hình Sinh & Style Transfer Nâng cao (~30% khối lượng)
-* **Đã có sẵn trong Repo:** Khung cơ bản `src/style_transfer/diffusion_controlnet.py` (Canny ControlNet) và hàm trộn hộp nhỏ `src/style_transfer/instance_protect.py`.
-* **Nhiệm vụ thực tế phải làm trong Tuần 1:**
-  1. **Ngày 1–2 (Dựng GPU & Nâng cấp Đa điều kiện Hình học):**
-     * Dựng môi trường GPU (`diffusers`, `peft`, `accelerate`) và chạy thử 10 ảnh demo từ gói mồi để đo tốc độ/VRAM.
-     * Mở rộng `diffusion_controlnet.py` để nạp trực tiếp **Depth Map gốc** có sẵn từ `Virtual KITTI 2 / SHIFT` (`lllyasviel/sd-controlnet-depth` kết hợp Canny) thay vì chỉ dùng biên Canny đơn lẻ, đồng thời tích hợp thử nghiệm **CycleGAN-Turbo (`img2img-turbo`)** (sinh ảnh 1 bước cực nhanh).
-  2. **Ngày 3–5 (Huấn luyện Phong cách `BDD100K` & Khảo sát Ngưỡng Nhiễu):**
-     * Huấn luyện **LoRA trên tập ảnh thật `BDD100K`** (hoặc fine-tune `CycleGAN-Turbo` unpaired Sim $\leftrightarrow$ BDD100K) để mô hình học đúng chất liệu nhựa đường, màu bầu trời và nhiễu camera thực tế của BDD100K thay vì sinh ảnh nghệ thuật chung chung.
-     * Khảo sát thực nghiệm đường cong *denoising strength* $t_0 \in \{0.25, 0.40, 0.55, 0.70\}$ trên tập validation 200 ảnh để tìm điểm cân bằng tối ưu giữa độ chân thực và độ giữ nhãn.
-  3. **Ngày 5–7 (Tối ưu Bảo vệ Thực thể Nhỏ & Xuất tập Pilot):**
-     * Tinh chỉnh tham số của `instance_protect.py` (hoặc dùng trực tiếp mask của simulator nếu có) để bảo vệ tuyệt đối nhóm vật thể dễ hỏng nhãn (`traffic sign`, `traffic light`, `pedestrian`, `rider`, `bicycle` ở xa).
-     * Sinh trọn bộ 2.000–3.000 ảnh Sim-to-Real bàn giao cho Lead 1 chấm điểm vào Ngày 6.
+## 3. Các quyết định phải chốt trong ngày 1
 
----
+| Quyết định | Người chốt | Bằng chứng cần có |
+| --- | --- | --- |
+| Máy GPU và môi trường chung | Lead 2 | Chạy thành công một ảnh; ghi GPU, VRAM sử dụng, thời gian và phiên bản thư viện |
+| Một nguồn Sim: SHIFT hoặc VKITTI2 | TV3 + Lead 1 | Đọc và vẽ đúng ảnh với GT (box/mask); thống kê các lớp thực sự có trong subset |
+| Nguồn ảnh thực BDD100K | TV3 | Danh sách ảnh tham chiếu và điều kiện thời tiết/ánh sáng; chưa tải toàn bộ dataset |
+| Checkpoint pre-labeler và chuẩn 10 lớp BDD100K | Lead 1 | Vẽ được prediction; bảng lớp hỗ trợ, lớp thiếu (ví dụ `rider`, `traffic sign` ở YOLO COCO) và xác nhận yêu cầu box vs. mask theo rubric |
+| Cấu hình img2img và kích thước ảnh | Lead 2 + TV4 | Một cặp ảnh trước/sau, cùng tên file; nhãn và ảnh còn khớp tọa độ |
+| Lệnh chạy và nơi lưu kết quả | Lead 1 + TV5 | Hướng dẫn chung đủ để người thứ hai chạy lại |
 
-### 🛠️ Thành viên 3 — Kỹ sư Dữ liệu & Tiền xử lý (`VKITTI2/SHIFT` + `BDD100K`) (~15% khối lượng)
-* **Đã có sẵn trong Repo:** `configs/taxonomy_bdd100k.yaml`, `src/data/taxonomy.py`, `src/data/prepare_datasets.py`, `src/data/vkitti2_converter.py`.
-* **Nhiệm vụ thực tế phải làm trong Tuần 1:**
-  1. **Ngày 1 (Ưu tiên số 1 — Mở đường dữ liệu):**
-     * Tải gói **`bdd100k_images_100k.zip`** (~6.5 GB) + **`bdd100k_labels.zip`** và bộ mô phỏng (**`Virtual KITTI 2`** ~13 GB hoặc gói `discrete/front` của **`SHIFT`**).
-     * Trong 2–3 giờ đầu, trích ngay **gói mồi 50 ảnh Sim + 50 ảnh BDD100K** chạy qua script chuyển đổi và đẩy lên Drive chung cho cả nhóm test thông code.
-  2. **Ngày 2–3 (Đóng gói Subset Chuẩn & Depth Map):**
-     * Lọc và đóng gói subset chính thức cho Tuần 1: **3.000–5.000 ảnh Sim** (kèm Depth map tương ứng cho Lead 2) + **5.000–8.000 ảnh `BDD100K`** lấy mẫu phân tầng đều theo điều kiện thời tiết/ánh sáng (`clear`, `overcast`, `rainy`, `dawn/dusk`).
-     * Chạy kiểm tra chất lượng file COCO JSON đầu ra (vẽ thử 20 ảnh kiểm tra box 10 lớp không bị lệch tọa độ) và khóa file danh sách ID ảnh đánh giá.
-  3. **Ngày 4–7 (Phân tích Phân bố Dữ liệu & Hỗ trợ Xuất CVAT):**
-     * Lập bảng thống kê & biểu đồ EDA so sánh phân bố 10 lớp và kích thước vật thể (Small/Medium/Large) giữa Sim và `BDD100K` đưa vào chương Thực nghiệm của báo cáo.
-     * Hỗ trợ chuyển đổi gói dự đoán pre-label sang định dạng nạp vào CVAT cho TV5.
+Nếu checkpoint chưa phủ đủ 10 lớp `BDD100K`, Lead 1 đánh giá cách ánh xạ hoặc nhu cầu fine-tune pre-labeler (ví dụ cờ `--bdd10-weights`) trong bước chuẩn bị. Đây là điểm chặn phải xử lý sớm. Khi đã chốt, giữ nguyên checkpoint cho phép so sánh trước/sau; nếu đổi checkpoint phải chạy lại cả hai phía.
 
----
+Không giả định một dataset hay subset có đủ cả 10 lớp. Giữ schema 10 lớp trong `configs/taxonomy_bdd100k.yaml`, báo số instance từng lớp và lớp không có GT; không trình bày kết quả trên vài lớp như bằng chứng đã đánh giá đủ toàn bộ hệ lớp.
 
-### ⚙️ Thành viên 4 — Phụ trách Baseline Style Transfer Cổ điển (`FDA` & `CycleGAN`/`CUT`) (~15% khối lượng)
-* **Đã có sẵn trong Repo:** `src/style_transfer/fda.py` và `src/style_transfer/cyclegan_runner.py`.
-* **Nhiệm vụ thực tế phải làm trong Tuần 1:**
-  1. **Ngày 1–2 (Tối ưu & Xuất kết quả thật cho `FDA`):**
-     * Chạy khảo sát tham số $\beta \in \{0.005, 0.01, 0.02, 0.05\}$ trên `fda.py` (kết hợp ghép cặp ảnh cùng điều kiện sáng giữa Sim và `BDD100K` để tránh hiện tượng ảnh ban ngày ghép phổ tần số với ảnh ban đêm gây lóa/tối).
-     * Xuất xong toàn bộ tập ảnh `Sim-FDA` bàn giao cho Lead 1 ngay cuối Ngày 2 – đầu Ngày 3.
-  2. **Ngày 3–6 (Huấn luyện `CycleGAN` và `CUT` trên GPU):**
-     * Tích hợp repo `pytorch-CycleGAN-and-pix2pix` và `CUT`, dùng `cyclegan_runner.py` dựng tập `trainA` (Sim) / `trainB` (BDD100K) và trực tiếp huấn luyện trên GPU (theo dõi loss, xử lý hiện tượng sai màu đèn giao thông hoặc vân nhiễu).
-     * Chạy inference xuất trọn bộ ảnh `Sim-CycleGAN` (và `Sim-CUT` nếu kịp GPU) giữ nguyên kích thước & tên file gốc.
-  3. **Ngày 6–7 (Đo Khoảng cách Miền bằng `FID / KID`):**
-     * Viết script sử dụng `clean-fid` tính điểm **FID** và **KID** so sánh độ gần với `BDD100K` của: *Ảnh Sim gốc* vs. *FDA* vs. *CycleGAN* vs. *CUT* vs. *Diffusion của Lead 2*.
+## 4. Dữ liệu và cách đánh giá
 
----
+### Quy mô ban đầu
 
-### 📊 Thành viên 5 — Kiểm định Chất lượng Pre-label (`CVAT`), Phân tích Lỗi & Báo cáo (~10–15% khối lượng)
-* **Đã có sẵn trong Repo:** `configs/cvat_labels.json` (10 lớp BDD100K), `docs/01_research_report.md`, `src/qa/visualize_comparison.py`.
-* **Nhiệm vụ thực tế phải làm trong Tuần 1:**
-  1. **Ngày 1–2 (Dựng CVAT & Viết Phần Lý thuyết Báo cáo):**
-     * Khởi tạo Project trên **CVAT** nạp sẵn 10 lớp `BDD100K` từ `configs/cvat_labels.json`.
-     * Tạo file Báo cáo cuối kỳ của nhóm (Overleaf LaTeX / Google Docs), biên tập hoàn chỉnh Chương 1 (*Đặt vấn đề Sim2Real*) và Chương 2 (*Tổng quan CycleGAN, CUT, Diffusion ControlNet & Tập dữ liệu VKITTI2/SHIFT/BDD100K*).
-  2. **Ngày 3–5 (Trực quan hóa & Thử nghiệm Kiểm định Đợt 1 với `FDA`):**
-     * Chạy `visualize_comparison.py` trên kết quả Baseline và FDA đầu tiên; nâng cấp script để tô màu phân biệt rõ Box đúng (TP), Box dư (FP) và Vật thể bị bỏ sót (FN).
-  3. **Ngày 6–7 (Thực nghiệm Human-in-the-loop trên CVAT & Phân loại Lỗi):**
-     * Nạp ngẫu nhiên **50 ảnh Sim gốc + pre-label** và **50 ảnh sau Style Transfer + pre-label** lên CVAT, trực tiếp duyệt/chỉnh sửa để đo con số thực chứng: (1) % box giữ nguyên dùng ngay, (2) % box phải kéo lại biên, (3) % box ảo giác phải xóa, và (4) thời gian gán nhãn tiết kiệm được.
-     * Tổng hợp bộ ảnh minh họa các ca thành công và thất bại điển hình (ví dụ: CycleGAN làm nhòe biển báo vs. ControlNet giữ nét biển báo) phục vụ họp chốt hướng tối ưu Tuần 2.
+- **2 ảnh tích hợp:** mọi thành viên dùng chung ngay ngày 1 để kiểm tra định dạng và đường dẫn.
+- **20–50 ảnh demo / gói mồi:** dùng phát hiện lỗi và chuẩn bị trình diễn; chưa đủ để kết luận hiệu quả chung.
+- **Tập đánh giá mở rộng:** mục tiêu làm việc ban đầu 100–300 ảnh (có thể mở rộng lên 1.000–3.000 ảnh nếu tốc độ GPU cho phép), điều chỉnh sau khi đo tốc độ và kiểm tra độ phủ lớp. Đây là quy mô dự kiến, chưa phải bảo đảm về độ tin cậy thống kê.
 
----
+TV3 tạo manifest, tức danh sách ID ảnh cố định, trong `data/splits/`. Tách ảnh chỉnh tham số khỏi tập đánh giá cuối theo scene/video; tránh frame gần nhau hoặc biến thể cùng cảnh nằm ở các tập khác nhau. Nếu fine-tune, có tập train riêng và không dùng test để học phong cách hay chọn checkpoint. Nếu đánh giá trên ảnh thật về sau, ảnh BDD100K test cũng phải tách khỏi ảnh tham chiếu/học phong cách.
 
-## 3. Lịch trình Cột mốc Bàn giao Đã Điều chỉnh (Tuần 1)
+GT phải đến từ nhãn nguồn đã kiểm tra hoặc nhãn được người kiểm định. Không dùng prediction của pre-labeler làm GT để chấm chính nó. Nếu rubric yêu cầu mask mà nguồn chỉ có box, cần bổ sung mask hợp lệ trước khi báo điểm chính.
 
-| Thời điểm | Cột mốc Bàn giao Bắt buộc (Deliverables) | Phụ trách chính |
-| :--- | :--- | :--- |
-| **Cuối Ngày 1** | Xong GitHub + Drive chung; có gói mồi 50 ảnh; Lead 1, Lead 2, TV4 chạy thông code trên ảnh thật. | Cả nhóm (TV3 mở đường) |
-| **Cuối Ngày 2** | Bàn giao trọn bộ Subset chuẩn hóa (`Sim` + `BDD100K` 10 lớp + Depth) & Xong bộ ảnh **FDA**. | TV3, TV4 |
-| **Cuối Ngày 3** | Fine-tune/chốt xong bộ Pre-labeler 10 lớp BDD100K + **Khóa bảng điểm Baseline** ($\text{mAP}_{\text{before}}, R_{\text{retain, before}}$). | **Lead 1**, TV5 (xong Chương 1–2 báo cáo) |
-| **Cuối Ngày 5** | Huấn luyện xong **CycleGAN/CUT** và **LoRA BDD100K + ControlNet/Turbo**; khảo sát xong ngưỡng $t_0$. | **Lead 2**, TV4 |
-| **Cuối Ngày 6** | Xuất đủ bộ ảnh Pilot của tất cả mô hình + tính xong bảng điểm **FID / KID**. | **Lead 2**, TV4 |
-| **Cuối Ngày 7** | **Tổng kết Tuần 1:** Có bảng so sánh đầy đủ $\Delta\text{mAP}$, $R_{\text{retain}}$, *Label Preservation Rate* và kết quả kiểm thử thực tế trên **CVAT** $\rightarrow$ Chốt phương án tốt nhất chạy mở rộng ở Tuần 2. | **Lead 1**, **Lead 2**, TV5 |
+### Chỉ số cần báo cáo
+
+| Chỉ số | Cách hiểu và quy tắc |
+| --- | --- |
+| **mAP@[.5:.95] và chênh lệch sau − trước ($\Delta\text{mAP}$)** | Chỉ số chính (2D BBox hiện có; dùng `pycocotools.COCOeval` chế độ `segm` nếu đề yêu cầu mask) |
+| AP50, AP theo lớp/kích thước ($\text{AP}_{\text{small}}$) | Giải thích nhóm vật thể được cải thiện hoặc bị ảnh hưởng; ghi N/A nếu không có GT phù hợp |
+| Precision/recall & Retention tại ngưỡng cố định | Chỉ số tự động về nhãn dùng được; ghi confidence, IoU và mẫu số; matching cùng lớp, một-một |
+| Kiểm tra thủ công (CVAT) & `consistency_gate.py` | Ghi tỷ lệ nhãn giữ nguyên, sửa, xóa, vật thể bỏ sót và vật thể bị biến dạng sau dịch ảnh |
+| Thời gian xử lý | Ghi riêng chuyển phong cách, pre-label và phần cứng; phân biệt kết quả lưu sẵn với chạy trực tiếp |
+
+Khóa confidence và IoU trước khi đánh giá cuối. Precision/Retention tự động không đồng nghĩa với tỷ lệ nhãn được người gán nhãn chấp nhận trên CVAT. Chỉ tuyên bố tiết kiệm thời gian khi đã đo cả thời gian sửa và bổ sung nhãn bỏ sót.
+
+Không xóa GT khó dựa trên kết quả detector để tăng điểm. Giữ bộ đánh giá và mẫu số ban đầu; báo riêng vật thể hỏng do style transfer. Thống kê ảnh chuyển đổi thất bại và cách xử lý, không âm thầm bỏ khỏi kết quả. Báo cả chênh lệch âm, không cải thiện và giới hạn độ phủ lớp. Nếu đủ dữ liệu, lấy mẫu lại theo scene/video để ước lượng khoảng tin cậy của chênh lệch.
+
+## 5. Phân công 5 thành viên
+
+| Vai trò | Phần bắt buộc — tuần 1 | Sau khi bản A ổn định | Sản phẩm bàn giao |
+| --- | --- | --- | --- |
+| **Lead 1 — Pre-label và đánh giá** | Chốt checkpoint, mapping 10 lớp BDD100K; xác nhận box/mask (tích hợp COCOeval `segm` nếu cần); quản lý phép so sánh | Khóa cấu hình đánh giá; chạy `consistency_gate.py`, kiểm tra kết quả nâng cao và tổng hợp số liệu cuối | Prediction JSON, bảng điểm, cấu hình và hướng dẫn đánh giá |
+| **Lead 2 — Chuyển phong cách** | Dựng môi trường GPU; chạy img2img pretrained (ControlNet); lưu seed, prompt, checkpoint và thời gian | Triển khai một cải tiến đã chọn (`instance_protect.py`, Depth ControlNet, hoặc fine-tune nhẹ), phối hợp TV4 | Ảnh stylized và thông tin tái lập từng lượt chạy |
+| **TV3 — Dữ liệu và nhãn** | Bàn giao 2 ảnh ngày 1, sau đó gói 20–50 ảnh; chuẩn hóa GT 10 lớp BDD100K, mapping và split | Mở rộng tập đánh giá; kiểm tra phân bố lớp, kích thước, nguồn và tách scene | Ảnh, COCO annotations, manifest và thống kê lớp |
+| **TV4 — FDA và tích hợp** | Chạy FDA (`fda.py`); kiểm tra tên file, kích thước, nhãn; hỗ trợ Lead 2 chạy batch | Hỗ trợ cải tiến (hoặc CycleGAN/CUT & đo FID/KID nếu chọn) và so sánh bật/tắt; chạy lại pipeline để giảm phụ thuộc Lead 1 | Baseline FDA, kiểm tra tích hợp và nhật ký lỗi |
+| **TV5 — Demo và kiểm định (CVAT)** | Tạo lưới so sánh (`visualize_comparison.py`) và màn hình đọc kết quả lưu sẵn; dựng project CVAT từ `configs/cvat_labels.json`; ghi lỗi quan sát | Kiểm định thủ công trên CVAT; phân tích lỗi hallucination; báo cáo, slide, video và diễn tập | Demo, bảng kiểm nhãn CVAT và tài liệu trình bày |
+
+TV4 phối hợp Lead 1 để chạy lại đánh giá; TV5 phụ trách hướng dẫn demo. Tích hợp mỗi ngày trên cùng bộ mẫu, không chờ mỗi người hoàn thành toàn bộ phần việc mới ghép code.
+
+## 6. Lịch thực hiện 21 ngày
+
+| Thời gian | Trọng tâm | Kết quả phải kiểm tra |
+| --- | --- | --- |
+| **Ngày 1** | Chốt các quyết định ở mục 3; tích hợp 2 ảnh | GT vẽ đúng; img2img và pre-labeler chạy trên mẫu; liệt kê thiếu sót về lớp/mask |
+| **Ngày 2** | Nối dữ liệu → chuyển ảnh → prediction → đánh giá | Có điểm đánh giá trên mẫu kiểm tra; tên file, lớp và tọa độ khớp nhau |
+| **Ngày 3–4** | Demo nhỏ trên 20 ảnh | Xem ảnh gốc, ảnh stylized, GT và prediction; kết quả lưu sẵn; người thứ hai chạy lại được |
+| **Ngày 5–7** | Hoàn thiện bản A | Sửa lỗi mapping 10 lớp (và mask nếu cần); khóa checkpoint, cấu hình, manifest; kiểm tra checklist mục 8 |
+| **Ngày 8** | Quyết định có làm nâng cao không | Chỉ chọn một cải tiến nếu A đã đạt; ghi vấn đề cần giải quyết, chi phí và tiêu chí so sánh |
+| **Ngày 9–12** | Cải tiến hoặc tiếp tục hoàn thiện A | Thử trên validation; cùng ảnh và seed tương ứng khi so bật/tắt; giữ pre-labeler cố định |
+| **Ngày 13–14** | Chọn cấu hình bằng validation, đóng phát triển mô hình | Lưu checkpoint/cấu hình; dừng fine-tune nếu chưa ổn; giữ bản pretrained dự phòng |
+| **Ngày 15–17** | Đánh giá cuối | Chạy test đã khóa; tổng hợp lỗi, thất bại, chi phí và giới hạn; không chọn cấu hình theo test |
+| **Ngày 18–19** | Đóng gói | Báo cáo, slide, hướng dẫn, video; đóng băng tính năng cuối ngày 19 |
+| **Ngày 20–21** | Diễn tập và bàn giao | Chạy lại bản đóng gói; kiểm tra kết quả lưu sẵn và phương án khi mất mạng/GPU |
+
+Mốc ngày 3–4 là mục tiêu demo nhỏ, phụ thuộc dữ liệu và GPU. Nếu ngày 2 chưa có nhãn hợp lệ hoặc mapping phù hợp, ưu tiên xử lý điểm chặn, cập nhật mốc và giảm phần nâng cao.
+
+## 7. Quyết định phần nâng cao
+
+Hai lựa chọn dưới đây là đề xuất, chưa phải kết quả đã được chứng minh.
+
+| Lựa chọn | Khi nên làm | Cách kiểm tra |
+| --- | --- | --- |
+| **Bảo vệ vật thể nhỏ bằng blending (`instance_protect.py`)** | Quan sát thấy vật thể nhỏ bị hỏng; muốn tận dụng module sẵn có | So img2img tắt/bật bảo vệ trên cùng ảnh, seed và pre-labeler; kiểm tra AP vật thể nhỏ và lỗi biến dạng |
+| **Fine-tune nhẹ mô hình chuyển phong cách** | Pretrained đổi phong cách chưa phù hợp; có dữ liệu train riêng, GPU và ước lượng thời gian | So pretrained/fine-tuned bằng cùng quy trình; chọn checkpoint trên validation |
+
+Ưu tiên lựa chọn giải quyết lỗi đã quan sát và hoàn thành trong ngân sách còn lại. Không mặc định fine-tune tốt hơn. Nếu hết ngày 14 chưa có bản nâng cao chạy ổn, dùng A cho bàn giao và ghi thử nghiệm chưa hoàn tất trong phần giới hạn.
+
+## 8. Checklist nghiệm thu bản bắt buộc
+
+- [ ] Đã đối chiếu yêu cầu đề/rubric và ghi rõ các điểm chưa xác nhận (đặc biệt: BBox vs. Mask).
+- [ ] Ảnh và GT đọc đúng; schema 10 lớp `BDD100K` nhất quán, có thống kê lớp hỗ trợ/thiếu.
+- [ ] Img2img chạy được; liên kết tên file, kích thước và tọa độ đúng.
+- [ ] Một checkpoint pre-labeler cố định cho trước/sau.
+- [ ] Điểm chính là mAP (và `COCOeval segm` nếu đề yêu cầu mask); kiểm tra trường hợp đúng, sai và không có prediction.
+- [ ] Demo hiển thị ảnh gốc, stylized, GT, prediction và số liệu thực; phân biệt ảnh trưng bày với tập đánh giá.
+- [ ] Có kiểm tra thủ công (CVAT) và nhật ký lỗi vật thể; không loại trường hợp khó để tăng điểm.
+- [ ] Có lệnh chạy lại, phiên bản môi trường, manifest, seed và kết quả lưu sẵn; người thứ hai đã chạy lại.
+- [ ] Bản ổn định được gắn tag `demo-v1` sau kiểm tra; nâng cao làm trên nhánh riêng.
+
+## 9. Khoảng thiếu hiện tại trong repo
+
+Trạng thái dưới đây là quan sát từ mã nguồn khi lập kế hoạch, chưa phải danh sách chức năng đã hoàn thành.
+
+| Thành phần | Hiện có | Việc còn phải làm |
+| --- | --- | --- |
+| `src/data/` | Converter box và mapping 10 lớp `BDD100K` | Bổ sung split theo scene, kiểm tra mapping trên dữ liệu thực tế (và bổ sung mask nếu rubric yêu cầu) |
+| `src/prelabeling/` | Runner YOLO xuất box; mapping COCO mặc định thiếu `rider` riêng & `traffic sign` tổng quát | Chốt checkpoint BDD100K (`--bdd10-weights`) hoặc bảng ánh xạ rõ ràng (và xuất mask nếu cần) |
+| `src/evaluation/` | AP box tự viết, retention; `consistency_gate.py` so khớp box | Thống nhất mẫu số và ngưỡng; tích hợp `COCOeval segm` nếu đề yêu cầu mask |
+| `diffusion_controlnet.py` | SD1.5 + ControlNet Canny, có blending `instance_protect.py` | Khóa cấu hình, điều khiển seed, đo tài nguyên và kiểm tra hình học |
+| `configs/experiment.yaml` | Một số tham số chưa được mọi runner tự đọc | Đồng bộ với lệnh chạy; không coi YAML là cấu hình đã được mọi runner đọc |
+| `src/qa/` | Trực quan hóa box 3 cột | Thêm phân biệt TP/FP/FN (overlay mask nếu cần) và demo đọc kết quả |
+| `cyclegan_runner.py`, `consistency_gate.py` | Chuẩn bị dữ liệu CycleGAN; so IoU box | Chưa có train/inference CycleGAN hay SAM mask gate; chưa thuộc phạm vi bắt buộc |
+
+Kế hoạch này là nguồn điều phối cho 3 tuần. [Báo cáo nghiên cứu](01_research_report.md) cung cấp hướng tham khảo, không phải toàn bộ việc bắt buộc. Quy tắc bàn giao nằm trong [quy trình Git](03_git_workflow_5_members.md).

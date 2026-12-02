@@ -2,13 +2,23 @@
 
 **Chủ đề 10 · Sim2Real:** Thu hẹp khoảng cách miền từ dữ liệu mô phỏng (**Virtual KITTI 2 / SHIFT**) sang dữ liệu thực tế (**BDD100K**) bằng **Style Transfer** (`FDA`, `CycleGAN/CUT`, `ControlNet + Diffusion img2img`) và đánh giá sự cải thiện chất lượng gán nhãn tự động (**Pre-labeling**).
 
+## Kế hoạch hiện hành: 3 tuần, hoàn thành phần bắt buộc trước
+
+Đọc [kế hoạch triển khai và phân công 21 ngày](docs/02_week1_team_plan.md) để biết đầu việc, người phụ trách, tiêu chí bàn giao và các điểm chặn cần giải quyết.
+
+- **Bắt buộc:** một pipeline img2img pretrained → pre-label trước/sau bằng cùng checkpoint → đánh giá theo chuẩn 10 lớp `BDD100K` (2D BBox, và bổ sung mask nếu rubric yêu cầu) → demo có kết quả lưu sẵn. Mục tiêu demo nhỏ ngày 3–4, hoàn thiện bản bắt buộc trong tuần 1; phụ thuộc dữ liệu và GPU.
+- **Nâng cao:** sau khi nghiệm thu bản bắt buộc, chọn một cải tiến bảo vệ vật thể nhỏ hoặc fine-tune nhẹ mô hình chuyển phong cách. Tuần 3 dành cho đánh giá cuối và bàn giao.
+- **Trạng thái code:** repo là starter kit đã chuẩn hóa về **10 lớp 2D Object Detection của `BDD100K`** (`configs/taxonomy_bdd100k.yaml`). Converter, pre-labeler, đánh giá và trực quan hóa hiện xử lý **2D BBox**. Nếu đề/rubric gốc yêu cầu mask, cần bổ sung mask và COCOeval `segm`. Mapping pre-labeler YOLO mặc định chưa phủ đủ toàn bộ 10 lớp BDD100K (thiếu `rider` riêng và `traffic sign` tổng quát); CycleGAN runner mới chuẩn bị dữ liệu; `consistency_gate.py` so khớp box IoU.
+
+Các phương pháp trong báo cáo nghiên cứu là hướng tham khảo, không phải tất cả đều cần triển khai trong 3 tuần. Kết quả trên ảnh Sim đã chuyển phong cách chưa chứng minh cải thiện trên ảnh thật BDD100K.
+
 ---
 
 ## 1. Chỉ số Đầu ra Cốt lõi (Baseline $\rightarrow$ Pilot)
 
-1. **Chênh lệch độ chính xác ($\Delta\text{mAP}$):** So sánh $\text{mAP}_{50}$, $\text{mAP}_{50:95}$ và $\text{AP}_{\text{small}}$ trước và sau khi chuyển đổi phong cách ảnh mô phỏng (trên hệ 10 lớp Object Detection chuẩn của `BDD100K`).
-2. **Tỉ lệ nhãn Pre-label được giữ lại (*Pre-label Retention Rate* — $R_{\text{retain}}$):** Tỉ lệ phần trăm nhãn dự đoán đạt ngưỡng tin cậy ($\tau_{\text{conf}} \ge 0.40$) và khớp hình học với Ground Truth ($\text{IoU} \ge 0.50$ / $0.75$) mà người gán nhãn giữ lại dùng ngay trên CVAT.
-3. **Tỉ lệ Bảo toàn Nhãn Gốc (*Label Preservation Rate*):** Kiểm soát hiện tượng ảo giác (*hallucination*) làm biến dạng/mất vật thể nhỏ sau khi dịch ảnh thông qua `consistency_gate.py`.
+1. **Chênh lệch độ chính xác ($\Delta\text{mAP}$):** So sánh $\text{mAP}_{50:95}$ sau trừ trước style transfer, báo thêm $\text{AP}_{50}$ và $\text{AP}$ theo lớp/kích thước ($\text{AP}_{\text{small}}$) trên chuẩn 10 lớp `BDD100K` (2D BBox hiện có trong repo; bổ sung mask `segm` nếu đề/rubric gốc yêu cầu).
+2. **Chất lượng pre-label (*Pre-label Retention Rate* — $R_{\text{retain}}$):** Báo precision và recall tại ngưỡng confidence/IoU cố định ($\tau_{\text{conf}} \ge 0.40$, $\text{IoU} \ge 0.50 / 0.75$). Retention tự động hiện có là số prediction khớp GT chia số prediction vượt ngưỡng; đây là chỉ số thay thế, cần đối chiếu thêm bằng kiểm định thủ công trên CVAT.
+3. **Bảo toàn vật thể (*Label Preservation Rate*):** Kiểm soát hiện tượng ảo giác (*hallucination*) làm mất/biến dạng vật thể nhỏ sau dịch ảnh qua `consistency_gate.py` kết hợp kiểm tra thủ công; báo riêng, không lọc bỏ GT khó để tăng điểm.
 
 ---
 
@@ -22,16 +32,16 @@ sim2real-style-transfer/
 │   └── cvat_labels.json             # Cấu hình 10 lớp BDD100K import trực tiếp vào CVAT
 ├── docs/
 │   ├── 01_research_report.md        # Tổng quan bài báo nghiên cứu & đề xuất cải tiến
-│   ├── 02_week1_team_plan.md        # Kế hoạch phân công Tuần 1 cho 5 thành viên (2 Lead + 3 TV)
+│   ├── 02_week1_team_plan.md        # Kế hoạch 3 tuần: bắt buộc trước, nâng cao sau (5 thành viên)
 │   └── 03_git_workflow_5_members.md # Quy tắc chia nhánh Git không xung đột code
 ├── src/
 │   ├── data/                        # [TV3] Chuẩn hóa SHIFT / VKITTI2 / BDD100K -> COCO 10 lớp
-│   ├── style_transfer/              # [TV4 & Lead 2] FDA, CycleGAN/CUT, ControlNet + Instance Protect
+│   ├── style_transfer/              # [Lead 2 & TV4] img2img chính, FDA phụ; cải tiến & CycleGAN/CUT sau
 │   ├── prelabeling/                 # [Lead 1] Sinh nhãn tự động 2D BBox xuất chuẩn COCO JSON
-│   ├── evaluation/                  # [Lead 1] Tính ΔmAP, Retention Rate & Consistency Gate
+│   ├── evaluation/                  # [Lead 1] Tính ΔmAP, Retention Rate & Consistency Gate (bổ sung mask nếu cần)
 │   └── qa/                          # [TV5] Xuất ảnh so sánh 3 cột phục vụ kiểm định CVAT & báo cáo
 ├── tests/
-│   └── test_starter_kit.py          # Kiểm thử tự động toàn bộ pipeline
+│   └── test_starter_kit.py          # Smoke test logic cơ bản; chưa kiểm thử pipeline mask
 ├── data/                            # Dữ liệu raw / processed / stylized (đã chặn bởi .gitignore)
 ├── weights/                         # Trọng số mô hình .pt / .safetensors (đã chặn bởi .gitignore)
 └── outputs/                         # Kết quả JSON metrics, pre-labels và hình ảnh trực quan
@@ -40,6 +50,18 @@ sim2real-style-transfer/
 ---
 
 ## 3. Hướng dẫn Chạy Nhanh (Quickstart)
+
+Các lệnh dưới đây chạy các thành phần starter kit hiện có, chủ yếu cho box; chưa phải lệnh nghiệm thu pipeline mask. Runner ControlNet hiện dùng SD1.5 + Canny, có blending. `experiment.yaml` chưa được mọi runner đọc; kiểm tra tham số dòng lệnh thực tế trước khi chạy.
+
+Trên Windows PowerShell, nếu đã có `uv`, có thể tạo môi trường và chạy kiểm tra cơ bản như sau (chưa xác nhận cài đặt/chạy thành công trên máy hiện tại):
+
+```powershell
+uv venv --python 3.11
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+Các bước dưới dùng cú pháp Bash; trong PowerShell, gọi `.\.venv\Scripts\python.exe` và viết lệnh một dòng hoặc dùng dấu backtick để xuống dòng.
 
 ### Bước 1: Cài đặt môi trường
 ```bash
